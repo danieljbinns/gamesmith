@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Gamesmith: describe a game, get a playable game you can share</title>
+  <meta name="description" content="Describe the game you dream of. A team of AI agents designs it, draws the sprites, codes it, playtests it and fixes bugs. Play it and share it with one link." />
+  <meta name="theme-color" content="#120d22" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ctext y=%2226%22 font-size=%2226%22%3E%F0%9F%95%B9%EF%B8%8F%3C/text%3E%3C/svg%3E" />
+  <meta property="og:title" content="Gamesmith" />
+  <meta property="og:description" content="Describe a game. AI agents design, draw, code and playtest it. Share it with one link." />
+  <!-- Pollinations App Key (publishable pk_, the OAuth client_id; it cannot generate on its own).
+       Redirect URI registered on it: https://danieljbinns.github.io/gamesmith/ -->
+  <meta name="pollinations-app-key" content="pk_GPqkYppLexVfd55C" />
+  <link rel="preconnect" href="https://gen.pollinations.ai" crossorigin />
+  <link rel="stylesheet" href="style.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/@pollinations/ui@0.1.0-alpha.20/dist/connect.js"></script>
+  <script defer src="script.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./"><span class="logo" aria-hidden="true">⚒️</span><span>Game<b>smith</b></span></a>
+    <div class="auth" aria-live="polite">
+      <div id="connect-slot"></div>
+      <button type="button" class="btn small" id="fallback-connect" hidden>Connect Pollen</button>
+      <span id="auth-status" class="pill" hidden></span>
+      <button type="button" class="btn small ghost" id="fallback-disconnect" hidden>Disconnect</button>
+    </div>
+  </header>
+
+  <!-- Shared-game player (opened from a #g= link). Needs no sign-in. -->
+  <section id="viewer" class="viewer" hidden>
+    <div class="viewer-head">
+      <h1 id="v-title">A shared game</h1>
+      <div class="row">
+        <button type="button" class="btn ghost small" id="v-full">⛶ Fullscreen</button>
+        <button type="button" class="btn small" id="v-remix">🔧 Remix it</button>
+        <a class="btn ghost small" href="./">⚒️ Make your own</a>
+      </div>
+    </div>
+    <div class="stage"><iframe id="v-frame" title="Shared game" sandbox="allow-scripts allow-pointer-lock" allow="autoplay; fullscreen; gamepad"></iframe></div>
+    <p class="hint">Made with Gamesmith by describing it in a sentence. Click the game, then play.</p>
+  </section>
+
+  <main id="builder">
+    <section class="hero">
+      <h1>Describe a game. <span>Play it in a minute.</span></h1>
+      <p>Type the game you dream of, the way you'd tell a friend. A team of AI agents designs it, draws the sprites, writes the code, <b>playtests it</b> and fixes what breaks. Then share it with one link. Anyone can play it for free; building uses your own Pollen (a few cents a game).</p>
+    </section>
+
+    <section class="card compose">
+      <label for="idea" class="lbl">Your dream game</label>
+      <textarea id="idea" rows="3" maxlength="900" placeholder="e.g. A dragon who collects tacos while dodging flying broccoli. Gets faster every 10 tacos. Boss fight with a giant salad at 50."></textarea>
+      <div class="chips" id="chips"></div>
+      <div class="row wrap opts">
+        <label class="field">Game engine (coder model)
+          <select id="engine"></select>
+        </label>
+        <label class="check"><input type="checkbox" id="art" checked /> Draw sprites with AI art</label>
+        <label class="check"><input type="checkbox" id="autotest" checked /> Auto playtest &amp; fix</label>
+        <button type="button" class="btn big" id="build">⚒️ Forge my game</button>
+      </div>
+      <p class="hint" id="cost-hint"></p>
+    </section>
+
+    <p id="msg" class="msg" role="status" hidden></p>
+
+    <section class="work" id="work" hidden>
+      <div class="col-agents card">
+        <h2>The forge crew</h2>
+        <ol class="agents" id="agents"></ol>
+      </div>
+      <div class="col-game">
+        <div class="game-head">
+          <h2 id="g-title">Your game</h2>
+          <div class="row wrap">
+            <button type="button" class="btn ghost small" id="g-restart" disabled>↻ Restart</button>
+            <button type="button" class="btn ghost small" id="g-full" disabled>⛶ Fullscreen</button>
+            <button type="button" class="btn ghost small" id="g-code" disabled>&lt;/&gt; Code</button>
+            <button type="button" class="btn ghost small" id="g-dl" disabled>⬇ .html</button>
+            <button type="button" class="btn small" id="g-share" disabled>🔗 Share link</button>
+          </div>
+        </div>
+        <div class="stage" id="stage">
+          <iframe id="frame" title="Your game" sandbox="allow-scripts allow-pointer-lock" allow="autoplay; fullscreen; gamepad"></iframe>
+          <div class="overlay" id="overlay" hidden><div class="spinner"></div><p id="overlay-text">Forging…</p></div>
+        </div>
+        <p class="pitch" id="g-pitch"></p>
+        <div class="tweak card">
+          <label for="tweak" class="lbl">Change something</label>
+          <div class="row">
+            <input type="text" id="tweak" maxlength="400" placeholder="e.g. make the broccoli slower, add a double jump, give me 3 lives" />
+            <button type="button" class="btn" id="tweak-go" disabled>Apply</button>
+            <button type="button" class="btn ghost" id="undo" disabled title="Undo the last change">↶</button>
+          </div>
+          <div class="chips small" id="tweak-chips"></div>
+        </div>
+        <div class="share-box card" id="share-box" hidden>
+          <b>Share link ready</b> <span class="hint" id="share-size"></span>
+          <div class="row"><input type="text" id="share-url" readonly /><button type="button" class="btn small" id="share-copy">Copy</button></div>
+          <p class="hint">The whole game is packed inside the link, so it works without any server. Players don't need an account.</p>
+        </div>
+        <pre class="code" id="code" hidden></pre>
+      </div>
+    </section>
+
+    <section class="card gallery-card" id="gallery-card" hidden>
+      <h2>My games <small>saved in this browser</small></h2>
+      <div class="gallery" id="gallery"></div>
+    </section>
+
+    <section class="card how">
+      <h2>How the forge works</h2>
+      <ol>
+        <li><b>🎨 Designer</b> (<code>openai/gpt-5.4-nano</code>) turns your sentence into a game design: rules, controls, win and lose, and art direction.</li>
+        <li><b>🖌️ Artist</b> (<code>black-forest-labs/flux.1-schnell</code>) paints the player, enemy, pickup and background. Gamesmith cuts out the sprites in your browser.</li>
+        <li><b>💻 Coder</b> (your engine pick) writes one self-contained HTML5 game with keyboard and touch controls, sound effects and a restart.</li>
+        <li><b>🧪 Playtester</b> boots the game in a sandbox, presses keys like a player, catches errors and sends a screenshot to a vision model (<code>openai/gpt-5.4-nano</code>) to check it really plays.</li>
+        <li><b>🔧 Fixer</b> gets the bug report and patches the code, up to twice, before you play.</li>
+      </ol>
+      <p>Games run in a sandboxed frame with no access to your account or key. All calls go from your browser to <code>gen.pollinations.ai</code> with the key you approved; nothing is stored on a server.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <a href="https://pollinations.ai/?ref=badge" target="_blank" rel="noopener"><img src="https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg" alt="Made with pollinations.ai" height="28" /></a><br />
+    <a href="https://pollinations.ai/?ref=badge" target="_blank" rel="noopener">Built with pollinations.ai</a> · <a href="https://github.com/danieljbinns/gamesmith" target="_blank" rel="noopener">Source</a>
+  </footer>
+</body>
+</html>
