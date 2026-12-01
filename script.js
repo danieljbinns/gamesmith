@@ -208,9 +208,53 @@
     var k = currentKey(); if (k) return k;
     saveDraft();
     setMsg('Connect your Pollen first (top right). You approve a small budget on Pollinations and come straight back; your idea is kept.', 'warn');
+    showAuthPrompt('Connect your Pollen to forge or edit a game. You approve a small budget on Pollinations and come straight back; your idea is kept.');
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return null;
   }
+
+  var WELCOME_STORE = 'gs_seen_welcome';
+  function openConnect() {
+    document.body.classList.add('auth-nudge');
+    clearTimeout(openConnect._t); openConnect._t = setTimeout(function () { document.body.classList.remove('auth-nudge'); }, 4000);
+    var el = auth.el;
+    if (el) {
+      var root = el.shadowRoot;
+      var btn = root && (root.querySelector('button') || root.querySelector('[role="button"]') || root.querySelector('a'));
+      try { (btn || el).click(); } catch (e) {}
+      return;
+    }
+    $('fallback-connect').hidden = false;
+    startFragmentConnect();
+  }
+  function showAuthPrompt(text) {
+    var box = $('auth-prompt'); if (!box) return;
+    if (text) $('auth-prompt-text').textContent = text;
+    box.hidden = false;
+    document.body.classList.add('auth-nudge');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function hideAuthPrompt() { var box = $('auth-prompt'); if (box) box.hidden = true; document.body.classList.remove('auth-nudge'); }
+  function showDemoBanner(html) { var b = $('demo-banner'); if (!b) return; b.innerHTML = html || ''; b.hidden = !html; }
+  function hideWelcome(remember) { var w = $('welcome'); if (w) w.hidden = true; if (remember) try { localStorage.setItem(WELCOME_STORE, '1'); } catch (e) {} }
+  function shouldShowWelcome() {
+    var q = new URLSearchParams(location.search);
+    if (q.get('welcome') === '0' || q.get('demo')) return false;
+    if (location.hash.indexOf('api_key') >= 0 || /^#g=/.test(location.hash)) return false;
+    if (currentKey() || sessionStorage.getItem(KEY_STORE)) return false;
+    try { if (localStorage.getItem(WELCOME_STORE)) return false; } catch (e) {}
+    return true;
+  }
+  function wireWelcome(onDemo) {
+    if ($('welcome-demo')) $('welcome-demo').addEventListener('click', function () { hideWelcome(true); onDemo(); });
+    if ($('welcome-connect')) $('welcome-connect').addEventListener('click', function () { hideWelcome(true); openConnect(); });
+    if ($('welcome-skip')) $('welcome-skip').addEventListener('click', function () { hideWelcome(true); });
+    if ($('auth-prompt-go')) $('auth-prompt-go').addEventListener('click', openConnect);
+    if ($('auth-prompt-dismiss')) $('auth-prompt-dismiss').addEventListener('click', hideAuthPrompt);
+    if (shouldShowWelcome()) $('welcome').hidden = false;
+    if (new URLSearchParams(location.search).get('demo')) onDemo();
+  }
+
 
   /* ---------- helpers ---------- */
   function setMsg(text, kind) { var m = $('msg'); m.textContent = text || ''; m.hidden = !text; m.className = 'msg' + (kind ? ' ' + kind : ''); }
@@ -627,6 +671,37 @@
   }
 
   /* ---------- init ---------- */
+
+  /* ===== no-sign-in sample game ===== */
+  function playSample() {
+    hideWelcome(true); hideAuthPrompt();
+    S.running = false; S.history = []; S.assets = {}; S.engine = $('engine').value;
+    S.id = 'demo-taco-dragon'; S.idea = 'A dragon who collects tacos while dodging flying broccoli. Gets faster every 10 tacos. Boss fight with a giant salad at 25.';
+    S.title = 'Taco Dragon';
+    S.design = { title: 'Taco Dragon', pitch: 'Collect tacos, dodge flying broccoli, and take on a giant salad.', controls: { keyboard: 'Arrows or WASD to fly', touch: 'On-screen pad' }, goal: 'Eat tacos and defeat the salad', lose: 'Hit broccoli or the salad three times' };
+    $('work').hidden = false; $('agents').innerHTML = ''; $('code').hidden = true; $('idea').value = S.idea;
+    var d = agentCard('designer'); d.html('<b>Taco Dragon</b>: Collect tacos, dodge flying broccoli, and take on a giant salad.<br><small>Arrows or WASD to fly</small>'); d.done('sample');
+    var a = agentCard('artist'); a.say('This sample is drawn in the game itself, the way a no-art forge run works.'); a.done('sample', 'skip');
+    var c = agentCard('coder'); c.say('A finished HTML5 game with keyboard and touch, sound, a score and a boss.'); c.done('sample');
+    var p = agentCard('tester'); p.say('Playtested by hand: title screen, collecting, collisions, game-over and restart all work.'); p.done('sample');
+    var f = agentCard('fixer'); f.say('Nothing to patch on the sample.'); f.done('skipped', 'skip');
+    $('g-title').innerHTML = 'Taco Dragon <span class="demo-tag">sample</span>';
+    showDemoBanner('This is a finished sample game — no sign-in needed. Click it and play (Space or tap to start). <button type="button" class="btn small" id="demo-connect-g">Connect Pollen</button> to forge a game from your own idea.');
+    var b = $('demo-connect-g'); if (b) b.addEventListener('click', openConnect);
+    function mountCode(code) {
+      S.code = code; $('code').textContent = code;
+      return showGame(code).then(function () {
+        $('g-title').innerHTML = 'Taco Dragon <span class="demo-tag">sample</span>';
+        setBusy(false);
+        setMsg('Sample game is ready. Click it and play, or describe your own idea and forge it.', 'ok');
+        $('work').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+    return fetch('demo-game.html').then(function (r) { if (!r.ok) throw new Error('Could not load the sample game.'); return r.text(); })
+      .then(mountCode)
+      .catch(function (e) { setMsg('Could not load the sample game: ' + e.message, 'err'); });
+  }
+
   function init() {
     var h = location.hash;
     initAuth();
@@ -663,6 +738,8 @@
       var it = e.target.closest('.gitem'); if (it) openSaved(it.getAttribute('data-id'));
     });
     renderGallery(); loadRemix();
+    if ($('play-demo')) $('play-demo').addEventListener('click', playSample);
+    wireWelcome(playSample);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })(typeof window !== 'undefined' ? window : globalThis);

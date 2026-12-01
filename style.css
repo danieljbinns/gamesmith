@@ -2,7 +2,7 @@
 *{box-sizing:border-box}[hidden]{display:none!important}
 html,body{margin:0;background:radial-gradient(900px 500px at 0 -10%,#3a1d5c 0,transparent 60%),radial-gradient(800px 500px at 100% 0,#5c2a14 0,transparent 55%),var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100%}
 a{color:#ffb38a}code{background:#0004;padding:1px 5px;border-radius:6px;font-size:.88em}
-.topbar{display:flex;justify-content:space-between;align-items:center;padding:12px clamp(14px,4vw,36px);position:sticky;top:0;z-index:5;background:#120d22d9;backdrop-filter:blur(10px);border-bottom:1px solid #ffffff10}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:12px clamp(14px,4vw,36px);position:sticky;top:0;z-index:50;background:#120d22d9;backdrop-filter:blur(10px);border-bottom:1px solid #ffffff10}
 .brand{display:flex;gap:8px;align-items:center;font-size:1.25rem;color:var(--ink);text-decoration:none}.brand b{color:var(--acc)}
 .auth{display:flex;gap:8px;align-items:center}
 main,.viewer{max-width:1180px;margin:0 auto;padding:0 clamp(12px,3vw,28px) 30px}
@@ -64,3 +64,35 @@ textarea{resize:vertical;min-height:90px;font-size:1.05rem}
 @media (max-width:860px){.work{grid-template-columns:1fr}.col-agents{position:static}.btn.big{margin-left:0;width:100%;justify-content:center}.stage{aspect-ratio:3/4}.viewer .stage{aspect-ratio:3/4}}
 .game-head,#work,.card{scroll-margin-top:80px}
 @media(max-width:600px){#chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}#chips .chip{white-space:nowrap;flex:none}}
+
+/* first-run, demo banner, connect prompt, mobile safe-area */
+.welcome{position:fixed;inset:0;background:#000000c2;backdrop-filter:blur(10px);z-index:40;display:flex;align-items:center;justify-content:center;padding:20px;padding-top:max(80px, calc(64px + env(safe-area-inset-top)))}
+.welcome-card{max-width:480px;width:100%;background:var(--card, #1c1f3d);border:1px solid var(--line);border-radius:20px;padding:28px 24px 20px;box-shadow:0 24px 70px #0009;color:var(--ink)}
+.welcome-kicker{margin:0 0 8px;letter-spacing:.14em;text-transform:uppercase;font-size:.7rem;color:var(--acc2, var(--acc));font-weight:700}
+.welcome-card h2{margin:0 0 12px;font-size:1.45rem;line-height:1.2}
+.welcome-card ul{margin:0 0 18px;padding-left:1.15em;color:var(--mute, var(--dim))}
+.welcome-card li{margin:.4em 0}.welcome-card li b{color:var(--ink)}
+.welcome-actions{display:flex;flex-wrap:wrap;gap:8px}
+.welcome-actions .btn{flex:1;min-width:140px;justify-content:center}
+.welcome-skip{display:block;margin:14px auto 0;background:none;border:0;color:var(--mute, var(--dim));cursor:pointer;font:inherit;text-decoration:underline}
+.auth-prompt{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-radius:14px;padding:12px 14px;margin:10px 0;background:#7c5cff22;border:1px solid #7c5cff77}
+.auth-prompt p{margin:4px 0 0;color:var(--mute, var(--dim));font-size:.9rem}
+.auth-prompt b{color:var(--ink)}
+.demo-banner{border-radius:12px;padding:10px 14px;margin:8px 0;background:#20d3b01c;border:1px solid #20d3b066;color:#c9ffe2}
+.demo-banner button,.demo-banner .btn{margin-left:6px;vertical-align:middle}
+body.auth-nudge .auth{animation:nudge 1s ease-in-out 3;outline:3px solid var(--acc2, var(--acc));outline-offset:4px;border-radius:14px}
+@keyframes nudge{0%,100%{transform:none}50%{transform:translateY(-2px)}}
+.samples{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px}
+.sample-btn{font:inherit;border:1px solid var(--line);background:#ffffff10;color:var(--ink);border-radius:12px;padding:8px 12px;cursor:pointer;min-height:44px}
+.sample-btn:hover{border-color:var(--acc)}
+.topbar{padding-top:max(12px, env(safe-area-inset-top))}
+.foot{padding-bottom:max(28px, env(safe-area-inset-bottom))}
+@media (max-width:640px){
+  input[type=text],select,textarea{font-size:16px}
+}
+
+#play-demo{margin-left:0}
+@media (max-width:860px){#play-demo{width:100%;justify-content:center}}
+.demo-tag{display:inline-block;margin-left:8px;font-size:.7rem;padding:2px 8px;border-radius:99px;background:#ffd23d22;color:var(--acc2);border:1px solid #ffd23d66;vertical-align:middle}
+
+.welcome[hidden],.auth-prompt[hidden],.demo-banner[hidden]{display:none!important}

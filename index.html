@@ -18,6 +18,22 @@
   <script defer src="script.js"></script>
 </head>
 <body>
+  <div id="welcome" class="welcome" hidden>
+    <div class="welcome-card" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+      <p class="welcome-kicker">Play first, sign in later</p>
+      <h2 id="welcome-title">A finished game is ready to play. No account needed.</h2>
+      <ul>
+        <li><b>Play the sample:</b> Taco Dragon is a real game the forge crew would ship — keyboard and touch, a boss fight, a share link.</li>
+        <li><b>Then describe your own.</b> Agents design it, paint sprites, write the code, playtest it and fix bugs.</li>
+        <li>Building a new game uses your own Pollen (a few cents). Playing and sharing stays free.</li>
+      </ul>
+      <div class="welcome-actions">
+        <button type="button" class="btn" id="welcome-demo">▶ Play the sample game</button>
+        <button type="button" class="btn ghost" id="welcome-connect">Connect Pollen</button>
+      </div>
+      <button type="button" class="welcome-skip" id="welcome-skip">Skip, I'll explore</button>
+    </div>
+  </div>
   <header class="topbar">
     <a class="brand" href="./"><span class="logo" aria-hidden="true">⚒️</span><span>Game<b>smith</b></span></a>
     <div class="auth" aria-live="polite">
@@ -45,7 +61,7 @@
   <main id="builder">
     <section class="hero">
       <h1>Describe a game. <span>Play it in a minute.</span></h1>
-      <p>Type the game you dream of, the way you'd tell a friend. A team of AI agents designs it, draws the sprites, writes the code, <b>playtests it</b> and fixes what breaks. Then share it with one link. Anyone can play it for free; building uses your own Pollen (a few cents a game).</p>
+      <p>Type the game you dream of, the way you'd tell a friend. A team of AI agents designs it, draws the sprites, writes the code, <b>playtests it</b> and fixes what breaks. Play the sample game with no account. Then share your own with one link — anyone can play it for free. Building uses your own Pollen (a few cents a game).</p>
     </section>
 
     <section class="card compose">
@@ -58,12 +74,24 @@
         </label>
         <label class="check"><input type="checkbox" id="art" checked /> Draw sprites with AI art</label>
         <label class="check"><input type="checkbox" id="autotest" checked /> Auto playtest &amp; fix</label>
+        <button type="button" class="btn ghost" id="play-demo">▶ Play a sample game</button>
         <button type="button" class="btn big" id="build">⚒️ Forge my game</button>
       </div>
       <p class="hint" id="cost-hint"></p>
     </section>
 
     <p id="msg" class="msg" role="status" hidden></p>
+    <div id="auth-prompt" class="auth-prompt" hidden role="region" aria-label="Connect Pollen">
+      <div>
+        <b>Connect your Pollen to continue</b>
+        <p id="auth-prompt-text">It opens Pollinations. You approve a small budget and come straight back. You pay from your own balance.</p>
+      </div>
+      <div class="row wrap">
+        <button type="button" class="btn" id="auth-prompt-go">Connect Pollen</button>
+        <button type="button" class="btn ghost" id="auth-prompt-dismiss">Not now</button>
+      </div>
+    </div>
+    <p id="demo-banner" class="demo-banner" hidden role="status"></p>
 
     <section class="work" id="work" hidden>
       <div class="col-agents card">
