@@ -764,8 +764,8 @@
     setBusy(true); var t0 = performance.now();
     return classicCoder('coder', [{ role: 'system', content: FREE_RULES }, { role: 'user', content: idea.slice(0, 600) }])
       .then(function (code) {
-        var m = /<title>([^<]{2,60})<\/title>/i.exec(code) || /fillText\(\s*['"`]([A-Z][^'"`]{2,40})['"`]/.exec(code);
-        S.title = m ? m[1].trim() : idea.replace(/^Game jam theme: [^.]*\.\s*/, '').split(/\s+/).slice(0, 5).join(' ').replace(/[.,;:!?]+$/, '');
+        var m = /<title>([^<]{2,60})<\/title>/i.exec(code) || /(?:title|name|TITLE|NAME)\s*[=:]\s*['"`]([A-Z][^'"`]{2,40})['"`]/.exec(code) || /fillText\(\s*['"`]([A-Z][A-Za-z' !-]{2,32})['"`]/.exec(code);
+        S.title = m ? m[1].trim() : idea.replace(/^Game jam theme: [^.]*\.\s*/, '').split(/\s+/).slice(0, 4).join(' ').replace(/[.,;:!?]+$/, '').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
         S.design.title = S.title; $('g-title').textContent = S.title;
         markFreeUsed();
         return testAndFix(code, 1);
