@@ -17,6 +17,8 @@
     if (!/<script[\s>]/i.test(out)) return null;
     return out.trim();
   }
+  /* Join a Classic continuation onto what we have, dropping code fences. */
+  function closeHtml(prev, more) { return String(prev || '') + String(more || '').replace(/^\s*```(?:html)?\s*\n?/i, '').replace(/\n?```\s*$/, ''); }
   function isComplete(html) { return /<\/html>\s*$/i.test(html || '') || /<\/script>\s*(<\/body>)?\s*$/i.test(html || ''); }
 
   /* Harness injected before the game's own code. It runs inside the sandboxed iframe (opaque origin):
@@ -130,7 +132,7 @@
   function b64url(bytes) { var s = ''; for (var i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
   function unb64url(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var bin = atob(s), out = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
 
-  var core = { extractHtml: extractHtml, isComplete: isComplete, buildDoc: buildDoc, parseSSE: parseSSE, cutBackground: cutBackground, lumaStd: lumaStd, extractJson: extractJson, extractContent: extractContent, b64url: b64url, unb64url: unb64url, HARNESS: HARNESS };
+  var core = { closeHtml: closeHtml, extractHtml: extractHtml, isComplete: isComplete, buildDoc: buildDoc, parseSSE: parseSSE, cutBackground: cutBackground, lumaStd: lumaStd, extractJson: extractJson, extractContent: extractContent, b64url: b64url, unb64url: unb64url, HARNESS: HARNESS };
   root.GS = { core: core };
   if (typeof module !== 'undefined' && module.exports) module.exports = core;
   if (typeof document === 'undefined') return;
@@ -146,6 +148,17 @@
     ['deepseek/deepseek-v4.1-flash', 'Fast & cheap: DeepSeek V4.1 Flash', 0.01]
   ];
   var FALLBACK_CODERS = ['deepseek/deepseek-v4.1-flash', 'openai/gpt-5.4-mini'];
+  var PRO_IMAGE_MODEL = 'recraft/recraft-v4.1-flash';
+  /* Free quick game: the no-account Classic API (text.pollinations.ai, rate-limited, replies capped near 1,500 tokens). */
+  var CLASSIC = 'https://text.pollinations.ai/openai', FREE_STORE = 'gs_free_day';
+  var REPO = 'https://github.com/danieljbinns/gamesmith';
+  var JAMS = ['Everything is made of cheese', 'Gravity flips every 10 seconds', 'You are the villain', 'Tiny hero, giant world', 'One button only', 'Escape the rising lava',
+    'Pets in space', 'The floor is lava', 'Robots that just want a hug', 'Collect the last snowflake', 'Haunted kitchen', 'Speed doubles every level', 'Underwater delivery service',
+    'Two worlds, one player', 'Dinosaurs on skateboards', 'Light in the dark', 'Grow bigger with every bite', 'A storm is coming', 'Out of control shopping cart',
+    'Bees save the garden', 'Night shift at the museum', 'Pirates in the bathtub', 'Everything bounces', 'Rhythm of the city', 'Garden gnome rebellion', 'Moon base breakfast',
+    'Tiny wizard, huge spell', 'Rain of donuts', 'Last train home', 'Ghost who is scared of people'];
+  function dayNumber(d) { d = d || new Date(); return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); }
+  function jamTheme(d) { return JAMS[dayNumber(d) % JAMS.length]; }
   var IDEAS = [
     'A dragon who collects tacos while dodging flying broccoli. Faster every 10 tacos.',
     'Flappy-style game where a cat flies a paper plane through skyscrapers',
@@ -317,9 +330,9 @@
       .catch(function (e) { if (e && e.name === 'AbortError') throw new Error('The coder went quiet for too long.'); throw e; })
       .finally(function () { clearTimeout(idle); clearTimeout(total); });
   }
-  function fetchImage(prompt, w, h, seed) {
+  function fetchImage(prompt, w, h, seed, model) {
     var key = currentKey(); if (!key) return Promise.reject(new Error('Connect your Pollen first.'));
-    var url = GEN + '/image/' + encodeURIComponent(prompt.slice(0, 600)) + '?model=' + encodeURIComponent(IMAGE_MODEL) + '&width=' + w + '&height=' + h + '&seed=' + seed + '&nologo=true';
+    var url = GEN + '/image/' + encodeURIComponent(prompt.slice(0, 600)) + '?model=' + encodeURIComponent(model || IMAGE_MODEL) + '&width=' + w + '&height=' + h + '&seed=' + seed + '&nologo=true';
     var ctrl = new AbortController(), t = setTimeout(function () { ctrl.abort(); }, 90000);
     return fetch(url, { headers: { Authorization: 'Bearer ' + key }, signal: ctrl.signal })
       .then(function (r) { if (!r.ok) return readJsonOrThrow(r); return r.blob(); })
@@ -405,15 +418,24 @@
       .catch(function (e) { card.say(e.message); card.done('failed', 'bad'); throw e; });
   }
   function paint(d) {
-    var card = agentCard('artist', 'flux.1-schnell');
+    var pro = $('pro-art') && $('pro-art').checked;
+    var card = agentCard('artist', pro ? 'recraft-v4.1-flash (pro)' : 'flux.1-schnell');
     card.say('Painting the player, enemy, pickup and background…');
+    function img(p, w, h, sd) {
+      if (!pro) return fetchImage(p, w, h, sd);
+      return fetchImage(p, w, h, sd, PRO_IMAGE_MODEL).catch(function (e) {
+        if (e.status === 401) throw e;
+        card.say('Pro art needs paid Pollen; using standard art instead.');
+        return fetchImage(p, w, h, sd);
+      });
+    }
     var style = 'cheerful cartoon style, palette ' + (d.palette || []).slice(0, 4).join(' ');
     var seed = Math.floor(Math.random() * 1e6);
     var jobs = ['player', 'enemy', 'item'].filter(function (k) { return d.sprites[k]; }).map(function (k, i) {
       var p = String(d.sprites[k]).slice(0, 220) + ', single 2D video game sprite, centered, full body, bold clean outline, flat vivid colours, ' + style + ', isolated on a plain pure white background, no text, no shadow, no border';
-      return fetchImage(p, 512, 512, seed + i).then(function (bmp) { return [k, toSprite(bmp, 96)]; }).catch(function (e) { if (e.status === 401 || e.status === 402) throw e; return null; });
+      return img(p, 512, 512, seed + i).then(function (bmp) { return [k, toSprite(bmp, 96)]; }).catch(function (e) { if (e.status === 401 || e.status === 402) throw e; return null; });
     });
-    if (d.background) jobs.push(fetchImage(String(d.background).slice(0, 260) + ', 2D video game background, ' + (d.view || 'side') + ' view, wide scene, soft colours, no characters, no text, ' + style, 1024, 576, seed + 7)
+    if (d.background) jobs.push(img(String(d.background).slice(0, 260) + ', 2D video game background, ' + (d.view || 'side') + ' view, wide scene, soft colours, no characters, no text, ' + style, 1024, 576, seed + 7)
       .then(function (bmp) { return ['background', toBackground(bmp, 480)]; }).catch(function (e) { if (e.status === 401 || e.status === 402) throw e; return null; }));
     return Promise.all(jobs).then(function (res) {
       var assets = {}; res.forEach(function (r) { if (r) assets[r[0]] = r[1]; });
@@ -425,6 +447,7 @@
     }).catch(function (e) { card.say(e.message); card.done('failed', 'bad'); throw e; });
   }
   function runCoder(role, messages, label) {
+    if (S.free) return classicCoder(role, messages);
     var models = [S.engine].concat(FALLBACK_CODERS.filter(function (m) { return m !== S.engine; }));
     var card = agentCard(role, S.engine.split('/')[1]), t0 = performance.now();
     var tick = setInterval(function () { if (!card._got) card.say('Thinking… ' + Math.round((performance.now() - t0) / 1000) + ' s'); }, 1000);
@@ -507,7 +530,7 @@
         }
         return blankCheck(b && b.url).then(function (sd) {
           if (sd != null && sd < 3) r.findings.push('The canvas is blank (a single flat colour) after starting and pressing keys.');
-          if (r.findings.length || !b || !b.url) return r;
+          if (r.findings.length || !b || !b.url || S.free || !currentKey()) return r;
           card.say('No crashes. Showing a screenshot to the vision checker…');
           return chatJson([{ role: 'system', content: 'You are a strict QA playtester for small HTML5 games. You see a screenshot taken about 3 seconds after a bot pressed Start and some keys. Judge only what is visible. Reply with JSON only: {"plays": true or false, "looks_like": "what you see in one sentence", "issues": ["only clear visible problems, e.g. nothing on screen, stuck on title screen, sprites missing, text overlapping or unreadable, HUD missing"]}' },
             { role: 'user', content: [{ type: 'text', text: 'Intended game:\n' + designText(S.design || { title: S.title }) + '\nThe title screen text was: ' + ((r.title && r.title.text) || '(canvas only)') }, { type: 'image_url', image_url: { url: b.url } }] }], 500)
@@ -518,7 +541,7 @@
       .then(function (r2) {
         if (r2.shot && r2.shot.url) { card.thumbs([r2.shot.url]); S.thumb = r2.shot.url; }
         if (r2.findings.length) { card.say(r2.findings.join('\n')); card.done('found bugs', 'bad'); }
-        else { card.say((r2.vision && r2.vision.looks_like ? '“' + r2.vision.looks_like + '”\n' : '') + 'No errors, the loop runs at ' + Math.round((r2.shot.frames || 0) / 4) + '+ fps and the screen is alive.'); card.done('passed'); }
+        else { card.say((r2.vision && r2.vision.looks_like ? '“' + r2.vision.looks_like + '”\n' : '') + (S.free ? '(Free run: crash and frame checks only, no vision check.) ' : '') + 'No errors, the loop runs at ' + Math.round((r2.shot.frames || 0) / 4) + '+ fps and the screen is alive.'); card.done('passed'); }
         return r2;
       });
   }
@@ -531,7 +554,7 @@
         var visualOnly = !r.errors.length && r.findings.every(function (f) { return /^Visual check/.test(f); });
         if (visualOnly && round >= 1) return c;
         round++;
-        return runCoder('fixer', [{ role: 'system', content: RULES + '\n' + assetRules(S.assets) },
+        return runCoder('fixer', [{ role: 'system', content: S.free ? FREE_RULES : RULES + '\n' + assetRules(S.assets) + proRules() },
           { role: 'user', content: 'Here is the game file:\n```html\n' + c + '\n```\nPlaytest report:\n- ' + r.findings.join('\n- ') + '\n\nFix every problem without changing the design. Reply with the complete fixed HTML file in one ```html block.' }])
           .then(loop);
       });
@@ -556,7 +579,11 @@
     if (S.running) return;
     var idea = $('idea').value.trim();
     if (idea.length < 8) { setMsg('Describe your game in a sentence or two first.', 'warn'); $('idea').focus(); return; }
-    if (!needKey()) return;
+    if (!currentKey()) {
+      if (freeAvailable()) return freeBuild(idea);
+      if (!needKey()) return;
+    }
+    S.free = false;
     setMsg(''); sessionStorage.removeItem(DRAFT);
     S.engine = $('engine').value; S.history = []; S.assets = {}; S.code = null; S.design = null; S.thumb = null; S.id = 'g' + Date.now(); S.idea = idea;
     $('work').hidden = false; $('agents').innerHTML = ''; $('code').hidden = true;
@@ -572,8 +599,8 @@
     }).then(function (assets) {
       S.assets = assets;
       overlay('💻 Writing your game…');
-      return runCoder('coder', [{ role: 'system', content: RULES + '\n' + assetRules(assets) }, { role: 'user', content: 'The player asked for: "' + idea + '"\n\nGame design:\n' + designText(S.design) + '\n\nBuild it now.' }]);
-    }).then(function (code) { return testAndFix(code, 2); })
+      return runCoder('coder', [{ role: 'system', content: RULES + '\n' + assetRules(assets) + proRules() }, { role: 'user', content: 'The player asked for: "' + idea + '"\n\nGame design:\n' + designText(S.design) + '\n\nBuild it now.' }]);
+    }).then(function (code) { return testAndFix(code, $('pro-polish') && $('pro-polish').checked ? 3 : 2); })
       .then(function (code) { return showGame(code).then(function () { saveToGallery(); setMsg('Your game is ready in ' + Math.round((performance.now() - t0) / 1000) + ' s. Click it and play, ask for changes, or share it.', 'ok'); }); })
       .catch(function (e) { overlay(null); setMsg('The forge stopped: ' + e.message, 'err'); if (S.code) showGame(S.code); })
       .finally(function () { setBusy(false); });
@@ -582,10 +609,11 @@
     text = (text || $('tweak').value).trim();
     if (!text || !S.code || S.running) return;
     if (!needKey()) return;
+    S.free = false;
     S.engine = $('engine').value; setMsg(''); setBusy(true);
     var before = S.code;
     overlay('✏️ Applying: ' + text);
-    runCoder('editor', [{ role: 'system', content: RULES + '\n' + assetRules(S.assets) }, { role: 'user', content: 'Here is the current game file:\n```html\n' + S.code + '\n```\nChange request from the player: "' + text + '"\nApply it, keep everything else working, and reply with the complete updated HTML file in one ```html block.' }])
+    runCoder('editor', [{ role: 'system', content: RULES + '\n' + assetRules(S.assets) + proRules() }, { role: 'user', content: 'Here is the current game file:\n```html\n' + S.code + '\n```\nChange request from the player: "' + text + '"\nApply it, keep everything else working, and reply with the complete updated HTML file in one ```html block.' }])
       .then(function (code) { return testAndFix(code, 1); })
       .then(function (code) { S.history.push(before); $('tweak').value = ''; return showGame(code).then(function () { saveToGallery(); setMsg('Change applied. Not what you wanted? Press ↶ to undo.', 'ok'); }); })
       .catch(function (e) { setMsg('Could not apply that change: ' + e.message, 'err'); showGame(before); })
@@ -656,8 +684,8 @@
       document.title = g.t + ' · made with Gamesmith'; $('v-title').textContent = g.t;
       live.win = null; $('v-frame').srcdoc = buildDoc(g.c, g.a || {});
       $('v-frame').onload = function () { live.win = $('v-frame').contentWindow; $('v-frame').focus(); };
-      $('v-remix').onclick = function () { try { sessionStorage.setItem('gs_remix', txt); } catch (e) {} location.href = location.pathname; };
-      $('v-full').onclick = function () { var s = $('v-frame').parentNode; (s.requestFullscreen || s.webkitRequestFullscreen || function () {}).call(s); };
+      if (g.p) $('v-pitch').textContent = g.p + ' Click the game, then play.';
+      wireViewer(txt);
     }).catch(function () { $('v-title').textContent = 'This game link is broken or incomplete'; });
   }
   function loadRemix() {
@@ -668,6 +696,152 @@
       $('work').hidden = false; var c = agentCard('designer'); c.html('Remixing <b>' + esc(g.t) + '</b>. Ask for any change below.'); c.done('loaded');
       showGame(g.c); setBusy(false);
     } catch (e) {}
+  }
+
+  /* ---------- Pro forge options (paid through the player's own Pollen) ---------- */
+  function proRules() {
+    var r = '';
+    if ($('pro-music') && $('pro-music').checked) r += '\n- PRO: add a looping chiptune soundtrack made with WebAudio oscillators (a catchy 8-16 bar melody plus bass), started on the first input, with M to mute and a small speaker icon you can tap.';
+    if ($('pro-levels') && $('pro-levels').checked) r += '\n- PRO: three levels that look and play differently, a "Level N" banner between them, and a final boss with a health bar on level 3, then a victory screen.';
+    return r;
+  }
+  function proExtra() {
+    var c = 0;
+    if ($('pro-art') && $('pro-art').checked) c += 0.03;
+    if ($('pro-music') && $('pro-music').checked) c += 0.01;
+    if ($('pro-levels') && $('pro-levels').checked) c += 0.02;
+    if ($('pro-polish') && $('pro-polish').checked) c += 0.02;
+    return c;
+  }
+
+  /* ---------- free quick game (Classic API, no account) ---------- */
+  var FREE_RULES = 'You are an expert HTML5 game developer. Write ONE complete self-contained HTML file (<!DOCTYPE html> to </html>) for a small fun canvas game. ' +
+    'Very compact minified-style code, no comments, at most 3500 characters total. Vanilla JS, one full-window canvas. Declare and initialise every array and object at the top so the title screen can draw. ' +
+    'TITLE screen (name, goal, controls, "Space or tap to start"), PLAYING, GAME OVER (score, "Space or tap to play again"). Arrow keys/WASD and Space; touch via pointer events so it works on phones. ' +
+    'requestAnimationFrame with clamped dt, difficulty ramps up, score HUD. Colourful shapes and a few particles. Tiny WebAudio beeps on first input. ' +
+    'Never use localStorage, alert, fetch or external files. Family friendly. Reply with only one ```html block.';
+  function freeAvailable() { try { return localStorage.getItem(FREE_STORE) !== String(dayNumber()); } catch (e) { return true; } }
+  function markFreeUsed() { try { localStorage.setItem(FREE_STORE, String(dayNumber())); } catch (e) {} }
+  function classicCall(messages) {
+    var ctrl = new AbortController(), t = setTimeout(function () { ctrl.abort(); }, 120000);
+    return fetch(CLASSIC, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'openai', messages: messages, referrer: 'gamesmith' }), signal: ctrl.signal })
+      .catch(function (e) { throw new Error(e && e.name === 'AbortError' ? 'The free model timed out.' : 'Network error reaching the free model.'); })
+      .then(function (r) {
+        if (r.status === 429) throw Object.assign(new Error('The free model is busy (rate limited). Wait a minute, or connect Pollen for the full forge.'), { status: 429 });
+        return readJsonOrThrow(r);
+      })
+      .then(function (j) { return extractContent(j); })
+      .finally(function () { clearTimeout(t); });
+  }
+  /* Classic replies stop near 1,500 tokens, so ask it to continue until </html> (up to 3 more calls). */
+  function classicCoder(role, messages) {
+    var card = agentCard(role, 'free Classic model'), t0 = performance.now(), tries = 0;
+    card.say('Writing a compact game…'); overlay(AGENTS[role][0] + ' ' + AGENTS[role][1] + ' is writing your game (free model)…');
+    function go(text) {
+      tries++;
+      var msgs = !text ? messages : messages.concat([{ role: 'assistant', content: '```html\n' + text }, { role: 'user', content: 'You were cut off. Continue EXACTLY from the last character, no repetition, no code fence, until </html>.' }]);
+      return classicCall(msgs).then(function (more) {
+        var all = text ? closeHtml(text, more) : closeHtml('', more);
+        card.say('Writing code… ' + all.length + ' characters · ' + Math.round((performance.now() - t0) / 1000) + ' s');
+        if (!/<\/html>\s*$/i.test(all.trim()) && tries < 4) return go(all.trim());
+        var html = extractHtml('```html\n' + all + '\n```') || extractHtml(all);
+        if (!html) throw new Error('The free model did not return a game. Try again, or connect Pollen for the full forge.');
+        card.say(html.split('\n').length + ' lines (' + html.length + ' characters) · ' + Math.round((performance.now() - t0) / 1000) + ' s'); card.done('done');
+        return html;
+      });
+    }
+    return go('').catch(function (e) { card.say(e.message); card.done('failed', 'bad'); throw e; });
+  }
+  function freeBuild(idea) {
+    setMsg(''); hideAuthPrompt(); sessionStorage.removeItem(DRAFT);
+    S.free = true; S.engine = $('engine').value; S.history = []; S.assets = {}; S.code = null; S.thumb = null; S.id = 'g' + Date.now(); S.idea = idea;
+    S.design = { title: 'Quick game', pitch: idea.slice(0, 200) }; S.title = 'Your free quick game';
+    $('work').hidden = false; $('agents').innerHTML = ''; $('code').hidden = true; $('g-title').textContent = S.title;
+    $('frame').srcdoc = '<body style="background:#0b0816"></body>';
+    var d = agentCard('designer'); d.say('Free quick game: one compact game straight from your idea. Connect Pollen for the full design, AI sprites and a vision playtest.'); d.done('skipped', 'skip');
+    var a = agentCard('artist'); a.say('No AI art in the free run; the game is drawn with shapes.'); a.done('skipped', 'skip');
+    $('work').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setBusy(true); var t0 = performance.now();
+    return classicCoder('coder', [{ role: 'system', content: FREE_RULES }, { role: 'user', content: idea.slice(0, 600) }])
+      .then(function (code) {
+        var m = /<title>([^<]{2,60})<\/title>/i.exec(code) || /fillText\(\s*['"`]([A-Z][^'"`]{2,40})['"`]/.exec(code);
+        S.title = m ? m[1].trim() : idea.replace(/^Game jam theme: [^.]*\.\s*/, '').split(/\s+/).slice(0, 5).join(' ').replace(/[.,;:!?]+$/, '');
+        S.design.title = S.title; $('g-title').textContent = S.title;
+        markFreeUsed();
+        return testAndFix(code, 1);
+      })
+      .then(function (code) { return showGame(code).then(function () { saveToGallery(); setMsg('Your free quick game is ready in ' + Math.round((performance.now() - t0) / 1000) + ' s. Click it and play, or share it.', 'ok'); updateFreeNote(); upsell(); }); })
+      .catch(function (e) { overlay(null); setMsg('The free forge stopped: ' + e.message, 'err'); if (S.code) showGame(S.code); })
+      .finally(function () { setBusy(false); });
+  }
+  function upsell() {
+    showDemoBanner('That was the free quick forge. <b>Connect Pollen</b> for the full crew: AI-painted sprites, smarter engines, a vision playtest, edits in plain words and Pro options like a soundtrack and boss levels. <button type="button" class="btn small" id="upsell-connect">Connect Pollen</button>');
+    var b = $('upsell-connect'); if (b) b.addEventListener('click', openConnect);
+  }
+  function updateFreeNote() {
+    var n = $('free-note'); if (!n) return;
+    if (currentKey()) { n.hidden = true; $('build').textContent = '⚒️ Forge my game'; return; }
+    n.hidden = false;
+    if (freeAvailable()) { n.textContent = '⚡ No account? Your first quick game today is free (a compact game from the free Classic model, no AI art). Connect Pollen for the full forge.'; $('build').textContent = '⚡ Forge free quick game'; }
+    else { n.textContent = 'You used today\'s free quick game. Connect Pollen for unlimited full forges, or come back tomorrow.'; $('build').textContent = '⚒️ Forge my game'; }
+  }
+
+  /* ---------- daily jam ---------- */
+  function initJam() {
+    var th = jamTheme(); $('jam-theme').textContent = th; $('jam').hidden = false;
+    $('jam-use').addEventListener('click', function () {
+      var cur = $('idea').value.replace(/^Game jam theme: [^.]*\.\s*/, '');
+      $('idea').value = 'Game jam theme: ' + th + '. ' + (cur || ''); $('idea').focus();
+      try { $('idea').setSelectionRange($('idea').value.length, $('idea').value.length); } catch (e) {}
+    });
+  }
+
+  /* ---------- public arcade (static gallery.json in the repo) ---------- */
+  var ARCADE = null;
+  function loadArcade() {
+    if (ARCADE) return Promise.resolve(ARCADE);
+    return fetch('gallery.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('gallery ' + r.status); return r.json(); })
+      .then(function (j) { ARCADE = (j && j.games) || []; return ARCADE; });
+  }
+  function playUrl(slug) { return location.origin + location.pathname.replace(/[^/]*$/, '') + 'play/' + encodeURIComponent(slug) + '/'; }
+  function renderArcade() {
+    loadArcade().then(function (list) {
+      $('arcade-list').innerHTML = list.map(function (g) {
+        return '<a class="gitem" href="?play=' + encodeURIComponent(g.slug) + '"><img alt="" loading="lazy" src="' + esc(g.thumb) + '"><b>' + esc(g.title) + '</b><p>' + esc(g.pitch) + '</p><span class="tag">' + esc(g.made || '') + '</span></a>';
+      }).join('') || '<p class="hint">No games yet.</p>';
+    }).catch(function () { $('arcade-list').innerHTML = '<p class="hint">Could not load the arcade right now.</p>'; });
+  }
+  function submitToArcade(link, title) {
+    var body = 'Game title: ' + (title || '') + '\nOne-line pitch: \nControls: \n\nShare link (paste it below if it is not already here; Gamesmith copied it to your clipboard):\n' + (link && link.length < 5000 ? link : '') + '\n\nBy submitting you agree the game can be listed in the Gamesmith public arcade. Family-friendly games only.';
+    var u = REPO + '/issues/new?labels=' + encodeURIComponent('arcade-submission') + '&title=' + encodeURIComponent('[Arcade] ' + (title || 'My game')) + '&body=' + encodeURIComponent(body);
+    if (link) copyText(link);
+    window.open(u, '_blank', 'noopener');
+  }
+  function openPlay(slug) {
+    $('builder').hidden = true; $('viewer').hidden = false;
+    loadArcade().then(function (list) {
+      var g = list.filter(function (x) { return x.slug === slug; })[0]; if (!g) throw new Error('not found');
+      return fetch(g.file).then(function (r) { if (!r.ok) throw new Error('file'); return r.text(); }).then(function (code) {
+        document.title = g.title + ' · play free on Gamesmith'; $('v-title').textContent = g.title;
+        $('v-pitch').textContent = g.pitch + (g.controls ? ' Controls: ' + g.controls + '.' : '') + ' Click the game, then play.';
+        live.win = null; $('v-frame').srcdoc = buildDoc(code, {});
+        $('v-frame').onload = function () { live.win = $('v-frame').contentWindow; $('v-frame').focus(); };
+        var txt = JSON.stringify({ v: 1, t: g.title, p: g.pitch, c: code, a: {} });
+        wireViewer(txt);
+      });
+    }).catch(function () { $('v-title').textContent = 'That arcade game was not found'; });
+  }
+  function wireViewer(txt) {
+    var go = function () { try { sessionStorage.setItem('gs_remix', txt); } catch (e) {} location.href = location.pathname; };
+    $('v-remix').onclick = go; if ($('v-remix2')) $('v-remix2').onclick = go;
+    $('v-full').onclick = function () { var s = $('v-frame').parentNode; (s.requestFullscreen || s.webkitRequestFullscreen || function () {}).call(s); };
+  }
+
+  /* ---------- tip jar (hidden until a URL is set in <meta name="tip-url">) ---------- */
+  function initTip() {
+    var m = document.querySelector('meta[name="tip-url"]'), v = m && m.content ? m.content.trim() : '';
+    if (!/^https:\/\/[^\s"'<>]+$/.test(v)) return;
+    $('tip-link').href = v; $('tip-wrap').hidden = false;
   }
 
   /* ---------- init ---------- */
@@ -704,13 +878,21 @@
 
   function init() {
     var h = location.hash;
-    initAuth();
+    initAuth(); initTip();
     if (/^#g=/.test(h)) { openViewer(h.slice(3)); return; }
+    var playSlug = new URLSearchParams(location.search).get('play');
+    if (playSlug) { openPlay(playSlug.slice(0, 60)); return; }
     $('engine').innerHTML = ENGINES.map(function (e) { return '<option value="' + e[0] + '">' + esc(e[1]) + ' (~$' + e[2].toFixed(2) + ' a game)</option>'; }).join('');
     try { var pe = localStorage.getItem('gs_engine'); if (pe) $('engine').value = pe; } catch (e) {}
     $('engine').addEventListener('change', function () { try { localStorage.setItem('gs_engine', this.value); } catch (e) {} costHint(); });
-    function costHint() { var e = ENGINES.filter(function (x) { return x[0] === $('engine').value; })[0]; $('cost-hint').textContent = 'A typical game costs about $' + (e ? e[2] : 0.05).toFixed(2) + ' of your Pollen with this engine (art adds about $0.01). Playing shared games is free.'; }
+    function costHint() { var e = ENGINES.filter(function (x) { return x[0] === $('engine').value; })[0]; var extra = proExtra(); $('cost-hint').textContent = 'A full forge costs about $' + ((e ? e[2] : 0.05) + extra).toFixed(2) + ' of your Pollen with this engine' + (extra ? ' including Pro options' : ' (art adds about $0.01)') + '. Playing shared and arcade games is free.'; }
     costHint();
+    ['pro-art', 'pro-music', 'pro-levels', 'pro-polish'].forEach(function (id) { $(id).addEventListener('change', costHint); });
+    initJam(); renderArcade(); updateFreeNote();
+    if (auth.el) auth.el.addEventListener('change', updateFreeNote);
+    setTimeout(updateFreeNote, 1500);
+    $('arcade-submit').addEventListener('click', function () { submitToArcade('', ''); });
+    $('submit-arcade').addEventListener('click', function () { submitToArcade($('share-url').value, S.title); });
     // mark engines that are down right now
     fetch(GEN + '/text/models').then(function (r) { return r.json(); }).then(function (list) {
       var by = {}; (list || []).forEach(function (m) { by[m.name] = m; });

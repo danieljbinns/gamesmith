@@ -40,3 +40,11 @@ node tests/core.test.js       # unit tests for parsing, SSE, sprite cut-out, sha
 ```
 
 MIT licensed.
+
+## New: arcade, daily jam, free quick game, Pro options
+
+- **Public arcade** (`gallery.json` + `games/`): play any listed game free with no account, then **Remix this game**. Each game has its own page at `play/<slug>/` with a proper title and Open Graph preview image (rebuild with `python3 make-play-pages.py`). Players submit games through a prefilled GitHub issue.
+- **Daily game jam:** a new theme every day, one tap to use it.
+- **Free quick game:** with no account, one compact game a day comes from the free Pollinations Classic API (`text.pollinations.ai/openai`), with continuation when replies are cut off, plus crash and frame checks.
+- **Pro forge options** (Pollinations Pay, the player's own Pollen): pro sprites (Recraft v4.1 Flash, paid Pollen, falls back to standard art), a chiptune soundtrack, levels and a boss, and an extra polish round.
+- **Tip link:** set `<meta name="tip-url" content="https://...">` in `index.html` to show a small "Tip the maker" link; it stays hidden while empty.

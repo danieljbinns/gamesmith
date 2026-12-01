@@ -7,8 +7,21 @@
   <meta name="description" content="Describe the game you dream of. A team of AI agents designs it, draws the sprites, codes it, playtests it and fixes bugs. Play it and share it with one link." />
   <meta name="theme-color" content="#120d22" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ctext y=%2226%22 font-size=%2226%22%3E%F0%9F%95%B9%EF%B8%8F%3C/text%3E%3C/svg%3E" />
-  <meta property="og:title" content="Gamesmith" />
-  <meta property="og:description" content="Describe a game. AI agents design, draw, code and playtest it. Share it with one link." />
+  <link rel="canonical" href="https://danieljbinns.github.io/gamesmith/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Gamesmith" />
+  <meta property="og:url" content="https://danieljbinns.github.io/gamesmith/" />
+  <meta property="og:title" content="Gamesmith: describe a game, play it in a minute" />
+  <meta property="og:description" content="Describe a game. AI agents design, draw, code and playtest it. Your first quick game is free, no account. Share it with one link." />
+  <meta property="og:image" content="https://danieljbinns.github.io/gamesmith/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Gamesmith: describe a game, play it in a minute" />
+  <meta name="twitter:description" content="AI agents design, draw, code and playtest your game idea. First quick game free, no account." />
+  <meta name="twitter:image" content="https://danieljbinns.github.io/gamesmith/og-image.png" />
+  <!-- Optional tip jar (Ko-fi, Buy Me a Coffee...). Leave empty to keep the tip link hidden. -->
+  <meta name="tip-url" content="" />
   <!-- Pollinations App Key (publishable pk_, the OAuth client_id; it cannot generate on its own).
        Redirect URI registered on it: https://danieljbinns.github.io/gamesmith/ -->
   <meta name="pollinations-app-key" content="pk_GPqkYppLexVfd55C" />
@@ -25,7 +38,7 @@
       <ul>
         <li><b>Play the sample:</b> Taco Dragon is a real game the forge crew would ship — keyboard and touch, a boss fight, a share link.</li>
         <li><b>Then describe your own.</b> Agents design it, paint sprites, write the code, playtest it and fix bugs.</li>
-        <li>Building a new game uses your own Pollen (a few cents). Playing and sharing stays free.</li>
+        <li><b>Your first quick game is free</b> — no account. The full forge (AI art, smarter engines, vision playtests, edits) uses your own Pollen, a few cents a game.</li>
       </ul>
       <div class="welcome-actions">
         <button type="button" class="btn" id="welcome-demo">▶ Play the sample game</button>
@@ -50,19 +63,29 @@
       <h1 id="v-title">A shared game</h1>
       <div class="row">
         <button type="button" class="btn ghost small" id="v-full">⛶ Fullscreen</button>
-        <button type="button" class="btn small" id="v-remix">🔧 Remix it</button>
+        <button type="button" class="btn small" id="v-remix">🔧 Remix this game</button>
         <a class="btn ghost small" href="./">⚒️ Make your own</a>
       </div>
     </div>
     <div class="stage"><iframe id="v-frame" title="Shared game" sandbox="allow-scripts allow-pointer-lock" allow="autoplay; fullscreen; gamepad"></iframe></div>
-    <p class="hint">Made with Gamesmith by describing it in a sentence. Click the game, then play.</p>
+    <p class="hint" id="v-pitch">Made with Gamesmith by describing it in a sentence. Click the game, then play.</p>
+    <div class="card viewer-cta">
+      <div><b>Want your own?</b> Describe any game in a sentence and AI agents build it. Your first quick game is free, no account needed.</div>
+      <div class="row wrap"><button type="button" class="btn small" id="v-remix2">🔧 Remix this game</button><a class="btn ghost small" href="./#arcade">🕹️ More games</a></div>
+    </div>
   </section>
 
   <main id="builder">
     <section class="hero">
       <h1>Describe a game. <span>Play it in a minute.</span></h1>
-      <p>Type the game you dream of, the way you'd tell a friend. A team of AI agents designs it, draws the sprites, writes the code, <b>playtests it</b> and fixes what breaks. Play the sample game with no account. Then share your own with one link — anyone can play it for free. Building uses your own Pollen (a few cents a game).</p>
+      <p>Type the game you dream of, the way you'd tell a friend. A team of AI agents designs it, draws the sprites, writes the code, <b>playtests it</b> and fixes what breaks. <b>Your first quick game each day is free, no account.</b> Share any game with one link and anyone can play or remix it. The full forge uses your own Pollen (a few cents a game).</p>
     </section>
+
+    <div class="jam" id="jam" hidden>
+      <span class="jam-kicker">🎯 Today's game jam</span>
+      <b id="jam-theme"></b>
+      <button type="button" class="btn small" id="jam-use">Use this theme</button>
+    </div>
 
     <section class="card compose">
       <label for="idea" class="lbl">Your dream game</label>
@@ -77,7 +100,17 @@
         <button type="button" class="btn ghost" id="play-demo">▶ Play a sample game</button>
         <button type="button" class="btn big" id="build">⚒️ Forge my game</button>
       </div>
+      <details class="pro" id="pro">
+        <summary>✨ Pro forge options <span class="pill">Pollinations Pay</span></summary>
+        <div class="pro-grid">
+          <label class="check"><input type="checkbox" id="pro-art" /> <span><b>Pro sprites</b> (Recraft v4.1 Flash, crisp game art). Needs paid Pollen; falls back to standard art.</span></label>
+          <label class="check"><input type="checkbox" id="pro-music" /> <span><b>Chiptune soundtrack</b>: a looping in-game theme tune, muted with M.</span></label>
+          <label class="check"><input type="checkbox" id="pro-levels" /> <span><b>Levels &amp; boss</b>: three levels with a level-up screen and a final boss.</span></label>
+          <label class="check"><input type="checkbox" id="pro-polish" /> <span><b>Extra polish round</b>: one more playtest-and-fix pass before you play.</span></label>
+        </div>
+      </details>
       <p class="hint" id="cost-hint"></p>
+      <p class="hint free-note" id="free-note" hidden></p>
     </section>
 
     <p id="msg" class="msg" role="status" hidden></p>
@@ -127,9 +160,18 @@
           <b>Share link ready</b> <span class="hint" id="share-size"></span>
           <div class="row"><input type="text" id="share-url" readonly /><button type="button" class="btn small" id="share-copy">Copy</button></div>
           <p class="hint">The whole game is packed inside the link, so it works without any server. Players don't need an account.</p>
+          <p class="hint"><button type="button" class="btn ghost small" id="submit-arcade">🕹️ Submit to the public arcade</button> Opens a GitHub form with your link copied; picked games get their own page.</p>
         </div>
         <pre class="code" id="code" hidden></pre>
       </div>
+    </section>
+
+    <section class="card arcade-card" id="arcade">
+      <div class="arcade-head">
+        <h2>🕹️ Public arcade <small>play free, no account · remix any game</small></h2>
+        <button type="button" class="btn ghost small" id="arcade-submit">Submit your game</button>
+      </div>
+      <div class="gallery" id="arcade-list"><p class="hint">Loading games…</p></div>
     </section>
 
     <section class="card gallery-card" id="gallery-card" hidden>
@@ -146,13 +188,14 @@
         <li><b>🧪 Playtester</b> boots the game in a sandbox, presses keys like a player, catches errors and sends a screenshot to a vision model (<code>openai/gpt-5.4-nano</code>) to check it really plays.</li>
         <li><b>🔧 Fixer</b> gets the bug report and patches the code, up to twice, before you play.</li>
       </ol>
+      <p><b>Free quick game:</b> with no account, one compact game a day comes from the free, rate-limited Pollinations Classic API (<code>text.pollinations.ai</code>), with crash and frame checks but no AI art or vision playtest. <b>Pro forge options</b> (pro sprites, soundtrack, levels and boss, extra polish) are charged to your own Pollen through Pollinations Pay.</p>
       <p>Games run in a sandboxed frame with no access to your account or key. All calls go from your browser to <code>gen.pollinations.ai</code> with the key you approved; nothing is stored on a server.</p>
     </section>
   </main>
 
   <footer class="foot">
     <a href="https://pollinations.ai/?ref=badge" target="_blank" rel="noopener"><img src="https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg" alt="Made with pollinations.ai" height="28" /></a><br />
-    <a href="https://pollinations.ai/?ref=badge" target="_blank" rel="noopener">Built with pollinations.ai</a> · <a href="https://github.com/danieljbinns/gamesmith" target="_blank" rel="noopener">Source</a>
+    <a href="https://pollinations.ai/?ref=badge" target="_blank" rel="noopener">Built with pollinations.ai</a> · <a href="https://github.com/danieljbinns/gamesmith" target="_blank" rel="noopener">Source</a><span id="tip-wrap" hidden> · <a id="tip-link" href="#" target="_blank" rel="noopener">☕ Tip the maker</a></span>
   </footer>
 </body>
 </html>

@@ -1,0 +1,9 @@
+{
+  "updated": "2026-11-30",
+  "games": [
+    { "slug": "taco-dragon", "title": "Taco Dragon", "pitch": "Collect tacos, dodge flying broccoli and take on a giant salad boss.", "file": "games/taco-dragon.html", "thumb": "games/taco-dragon.jpg", "by": "Gamesmith crew", "made": "Full forge", "controls": "Arrows or WASD to fly, touch pad on phones" },
+    { "slug": "flood-frog", "title": "Flood Frog", "pitch": "Hop up between drifting lily pads before the flood catches you.", "file": "games/frog-flood.html", "thumb": "games/frog-flood.jpg", "by": "Gamesmith crew", "made": "Free quick game", "controls": "Space or tap to hop, arrows to steer" },
+    { "slug": "sprout-showdown", "title": "Sprout Showdown", "pitch": "Space Invaders, but the invaders are angry houseplants and you are a watering can.", "file": "games/houseplant-invaders.html", "thumb": "games/houseplant-invaders.jpg", "by": "Gamesmith crew", "made": "Free quick game", "controls": "Arrows or drag to aim, Space to shoot" },
+    { "slug": "grannys-cone-run", "title": "Granny's Cone Run", "pitch": "A skateboarding grandma jumps traffic cones and keeps getting faster.", "file": "games/grandma-skater.html", "thumb": "games/grandma-skater.jpg", "by": "Gamesmith crew", "made": "Free quick game", "controls": "Space, W or tap to jump" }
+  ]
+}

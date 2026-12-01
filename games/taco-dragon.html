@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  <title>Taco Dragon</title>
+  <style>
+    html,body{margin:0;height:100%;overflow:hidden;background:#1a0e16;touch-action:none;-webkit-user-select:none;user-select:none}
+    canvas{display:block;width:100%;height:100%;}
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(function () {
+  var canvas = document.getElementById('c'), g = canvas.getContext('2d');
+  var W = 0, H = 0, dpr = 1, state = 'TITLE', score = 0, best = 0, lives = 3, t0 = 0, now = 0, shake = 0, boss = false;
+  var keys = {}, pointers = {}, audioCtx = null;
+  var player = null, tacos = [], veggies = [], particles = [], bosses = [], invuln = 0, flash = 0;
+
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = canvas.width = Math.round(innerWidth * dpr);
+    H = canvas.height = Math.round(innerHeight * dpr);
+  }
+  addEventListener('resize', resize); resize();
+
+  function unlockAudio() {
+    if (audioCtx) { if (audioCtx.state === 'suspended') audioCtx.resume(); return; }
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  function beep(freq, dur, type, vol, slide) {
+    if (!audioCtx) return;
+    var o = audioCtx.createOscillator(), a = audioCtx.createGain();
+    o.type = type || 'square'; o.frequency.value = freq;
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, slide), audioCtx.currentTime + dur);
+    a.gain.value = vol || 0.08; a.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(a); a.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + dur);
+  }
+
+  function reset() {
+    score = 0; lives = 3; boss = false; shake = 0; invuln = 0; flash = 0;
+    player = { x: W * 0.22, y: H * 0.5, vx: 0, vy: 0, w: Math.min(W, H) * 0.07, bob: 0 };
+    tacos = []; veggies = []; particles = []; bosses = [];
+    t0 = performance.now();
+  }
+  function start() { unlockAudio(); reset(); state = 'PLAYING'; beep(520, 0.12, 'square', 0.09, 880); }
+
+  function burst(x, y, color, n) {
+    for (var i = 0; i < (n || 10); i++) {
+      var a = Math.random() * 6.28, s = 40 + Math.random() * 180;
+      particles.push({ x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.4 + Math.random() * 0.4, t: 0, color: color, r: 2 + Math.random() * 4 });
+    }
+  }
+
+  function spd() { return 180 + Math.min(280, score * 6) + (boss ? 40 : 0); }
+  function spawnTaco() { tacos.push({ x: W + 40, y: 40 + Math.random() * (H - 80), r: Math.min(W, H) * 0.028, wob: Math.random() * 6 }); }
+  function spawnVeg() { veggies.push({ x: W + 40, y: 40 + Math.random() * (H - 80), r: Math.min(W, H) * 0.032, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 4 }); }
+  function spawnBoss() {
+    boss = true;
+    bosses.push({ x: W + 80, y: H * 0.5, r: Math.min(W, H) * 0.16, hp: 8, vy: 80, hit: 0 });
+    beep(120, 0.4, 'sawtooth', 0.1, 60);
+  }
+
+  var accX = 0, accY = 0, nextTaco = 0.6, nextVeg = 1.1;
+  function inputVec() {
+    var ix = 0, iy = 0;
+    if (keys.ArrowLeft || keys.a || keys.A) ix -= 1;
+    if (keys.ArrowRight || keys.d || keys.D) ix += 1;
+    if (keys.ArrowUp || keys.w || keys.W) iy -= 1;
+    if (keys.ArrowDown || keys.s || keys.S) iy += 1;
+    var pads = padRects();
+    Object.keys(pointers).forEach(function (id) {
+      var p = pointers[id];
+      if (p.kind === 'up') iy -= 1;
+      else if (p.kind === 'down') iy += 1;
+      else if (p.kind === 'left') ix -= 1;
+      else if (p.kind === 'right') ix += 1;
+      else if (p.kind === 'play') { /* handled on down */ }
+    });
+    if (ix || iy) { var m = Math.hypot(ix, iy); ix /= m; iy /= m; }
+    return { x: ix, y: iy };
+  }
+
+  function padRects() {
+    var s = Math.min(W, H) * 0.14, m = 18 * dpr, y = H - s * 2.2 - m, x = m;
+    return {
+      left: { x: x, y: y + s * 0.6, w: s, h: s },
+      right: { x: x + s * 1.7, y: y + s * 0.6, w: s, h: s },
+      up: { x: x + s * 0.85, y: y, w: s, h: s },
+      down: { x: x + s * 0.85, y: y + s * 1.2, w: s, h: s }
+    };
+  }
+  function hitPad(px, py) {
+    var p = padRects(), k;
+    for (k in p) { var r = p[k]; if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return k; }
+    return null;
+  }
+
+  function hit(a, b) { return Math.hypot(a.x - b.x, a.y - b.y) < (a.r || a.w * 0.45) + (b.r || 0); }
+
+  function step(dt) {
+    now += dt;
+    if (state !== 'PLAYING') {
+      particles.forEach(function (p) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; });
+      particles = particles.filter(function (p) { return p.t < p.life; });
+      return;
+    }
+    var v = inputVec(), max = 420;
+    player.vx += (v.x * max - player.vx) * 8 * dt;
+    player.vy += (v.y * max - player.vy) * 8 * dt;
+    player.x = Math.max(player.w, Math.min(W - player.w, player.x + player.vx * dt));
+    player.y = Math.max(player.w, Math.min(H - player.w, player.y + player.vy * dt));
+    player.bob += dt * 8;
+    if (invuln > 0) invuln -= dt;
+    if (flash > 0) flash -= dt;
+    if (shake > 0) shake -= dt;
+
+    nextTaco -= dt; nextVeg -= dt;
+    if (!boss && nextTaco <= 0) { spawnTaco(); nextTaco = Math.max(0.35, 0.9 - score * 0.008); }
+    if (!boss && nextVeg <= 0) { spawnVeg(); nextVeg = Math.max(0.45, 1.15 - score * 0.01); }
+    if (!boss && score >= 25 && bosses.length === 0) spawnBoss();
+
+    var sc = spd();
+    tacos.forEach(function (t) { t.x -= sc * dt; t.y += Math.sin(now * 3 + t.wob) * 20 * dt; });
+    veggies.forEach(function (v) { v.x -= sc * 1.05 * dt; v.rot += v.vr * dt; });
+    bosses.forEach(function (b) {
+      b.x += ((W * 0.72) - b.x) * 1.5 * dt;
+      b.y += b.vy * dt;
+      if (b.y < b.r + 20 || b.y > H - b.r - 20) b.vy *= -1;
+      if (b.hit > 0) b.hit -= dt;
+    });
+
+    var i;
+    for (i = tacos.length - 1; i >= 0; i--) {
+      if (hit({ x: player.x, y: player.y, r: player.w * 0.45 }, tacos[i])) {
+        score++; burst(tacos[i].x, tacos[i].y, '#ffd23d', 12); tacos.splice(i, 1);
+        beep(660, 0.1, 'triangle', 0.08, 990);
+        if (score % 10 === 0) beep(440, 0.2, 'square', 0.07, 880);
+        continue;
+      }
+      if (tacos[i].x < -40) tacos.splice(i, 1);
+    }
+    for (i = veggies.length - 1; i >= 0; i--) {
+      if (invuln <= 0 && hit({ x: player.x, y: player.y, r: player.w * 0.4 }, veggies[i])) {
+        lives--; shake = 0.3; flash = 0.2; invuln = 1.1; burst(player.x, player.y, '#3ee08f', 16);
+        veggies.splice(i, 1); beep(140, 0.25, 'sawtooth', 0.1, 60);
+        if (lives <= 0) over();
+        continue;
+      }
+      if (veggies[i].x < -50) veggies.splice(i, 1);
+    }
+    bosses.forEach(function (b) {
+      if (invuln <= 0 && hit({ x: player.x, y: player.y, r: player.w * 0.4 }, b)) {
+        lives--; shake = 0.4; flash = 0.25; invuln = 1.2; beep(100, 0.3, 'sawtooth', 0.12, 50);
+        if (lives <= 0) over();
+      }
+    });
+    // ram the boss to damage it
+    for (i = bosses.length - 1; i >= 0; i--) {
+      var b = bosses[i];
+      tacos.forEach(function (t) {
+        if (hit(t, b)) { b.hp--; b.hit = 0.15; t.x = -99; beep(300, 0.08, 'square', 0.08, 200); }
+      });
+      // flying into tacos already handled; also damage boss if player dashes? skip
+      if (b.hp <= 0) {
+        score += 20; burst(b.x, b.y, '#7cfc8a', 30); bosses.splice(i, 1); boss = false;
+        beep(523, 0.4, 'triangle', 0.1, 1046);
+      }
+    }
+    particles.forEach(function (p) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; });
+    particles = particles.filter(function (p) { return p.t < p.life; });
+  }
+
+  function over() {
+    state = 'OVER'; if (score > best) best = score;
+    beep(200, 0.5, 'sawtooth', 0.1, 70);
+  }
+
+  function roundRect(x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+  function drawDragon(x, y, s, flap) {
+    g.save(); g.translate(x, y);
+    g.fillStyle = '#ff7a3d';
+    g.beginPath(); g.ellipse(0, 0, s, s * 0.7, 0, 0, 7); g.fill();
+    g.fillStyle = '#ff9a5c';
+    g.beginPath(); g.ellipse(s * 0.55, -s * 0.15, s * 0.55, s * 0.45, 0, 0, 7); g.fill();
+    g.fillStyle = '#ffd23d';
+    g.beginPath(); g.moveTo(s * 0.85, -s * 0.35); g.lineTo(s * 1.05, -s * 0.75); g.lineTo(s * 0.55, -s * 0.45); g.fill();
+    g.beginPath(); g.moveTo(s * 0.7, -s * 0.2); g.lineTo(s * 0.95, -s * 0.55); g.lineTo(s * 0.45, -s * 0.3); g.fill();
+    g.fillStyle = '#2a1020'; g.beginPath(); g.arc(s * 0.75, -s * 0.22, s * 0.1, 0, 7); g.fill();
+    g.fillStyle = '#c44'; g.beginPath(); g.moveTo(-s * 0.2, 0); g.quadraticCurveTo(-s * 1.1, -s * (0.9 + flap * 0.4), -s * 0.3, -s * 0.2); g.quadraticCurveTo(-s * 0.8, 0, -s * 0.2, 0.1); g.fill();
+    g.restore();
+  }
+  function drawTaco(x, y, r, rot) {
+    g.save(); g.translate(x, y); g.rotate(rot || 0);
+    g.fillStyle = '#e8b84a'; g.beginPath(); g.ellipse(0, 0, r * 1.2, r * 0.8, 0, 0, 7); g.fill();
+    g.fillStyle = '#3aa35a'; g.beginPath(); g.ellipse(0, -r * 0.1, r * 0.85, r * 0.45, 0, 0, 7); g.fill();
+    g.fillStyle = '#d4552a'; g.beginPath(); g.ellipse(0, 0, r * 0.7, r * 0.28, 0, 0, 7); g.fill();
+    g.restore();
+  }
+  function drawBroccoli(x, y, r, rot) {
+    g.save(); g.translate(x, y); g.rotate(rot || 0);
+    g.fillStyle = '#2f7a3e';
+    g.beginPath(); g.arc(-r * 0.3, -r * 0.15, r * 0.55, 0, 7); g.arc(r * 0.3, -r * 0.2, r * 0.5, 0, 7); g.arc(0, -r * 0.45, r * 0.5, 0, 7); g.fill();
+    g.fillStyle = '#6b4a2b'; g.fillRect(-r * 0.15, 0, r * 0.3, r * 0.7);
+    g.restore();
+  }
+  function drawSalad(b) {
+    g.save(); g.translate(b.x, b.y);
+    g.fillStyle = b.hit > 0 ? '#fff' : '#5dcc6a';
+    g.beginPath(); g.ellipse(0, 0, b.r, b.r * 0.85, 0, 0, 7); g.fill();
+    g.fillStyle = '#2f7a3e';
+    for (var i = 0; i < 8; i++) { var a = i * 0.8; g.beginPath(); g.ellipse(Math.cos(a) * b.r * 0.45, Math.sin(a) * b.r * 0.35, b.r * 0.28, b.r * 0.18, a, 0, 7); g.fill(); }
+    g.fillStyle = '#ffd23d'; g.beginPath(); g.arc(0, 0, b.r * 0.18, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.font = 'bold ' + Math.floor(b.r * 0.28) + 'px system-ui'; g.textAlign = 'center'; g.fillText(b.hp, 0, b.r * 0.1);
+    g.restore();
+  }
+
+  function sky() {
+    var sky1 = g.createLinearGradient(0, 0, 0, H);
+    sky1.addColorStop(0, '#2a1450'); sky1.addColorStop(0.55, '#7a2a2a'); sky1.addColorStop(1, '#e07a3a');
+    g.fillStyle = sky1; g.fillRect(0, 0, W, H);
+    var scroll = (now * 40) % W;
+    g.fillStyle = '#3a1a28';
+    for (var i = -1; i < 4; i++) {
+      var x = i * W * 0.4 - scroll * 0.3;
+      g.beginPath(); g.moveTo(x, H * 0.72); g.lineTo(x + W * 0.22, H * 0.48); g.lineTo(x + W * 0.44, H * 0.72); g.fill();
+    }
+    g.fillStyle = '#241018'; g.fillRect(0, H * 0.78, W, H);
+  }
+
+  function hud() {
+    var fs = Math.max(14, Math.min(W, H) * 0.045);
+    g.fillStyle = '#fff'; g.font = 'bold ' + fs + 'px system-ui,sans-serif'; g.textAlign = 'left';
+    g.fillText('🌮 ' + score, 16 * dpr, 28 * dpr);
+    g.fillText('❤ ' + lives, 16 * dpr, 28 * dpr + fs * 1.2);
+    if (boss) { g.textAlign = 'center'; g.fillStyle = '#ffd23d'; g.fillText('GIANT SALAD', W / 2, 28 * dpr); }
+  }
+
+  function drawPads() {
+    if (!('ontouchstart' in window) && !Object.keys(pointers).length && innerWidth > 800) return;
+    var p = padRects(), k;
+    g.save();
+    for (k in p) {
+      var r = p[k], on = false;
+      Object.keys(pointers).forEach(function (id) { if (pointers[id].kind === k) on = true; });
+      g.fillStyle = on ? 'rgba(255,210,61,0.45)' : 'rgba(255,255,255,0.16)';
+      roundRect(r.x, r.y, r.w, r.h, 16); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = 2; g.stroke();
+      g.fillStyle = '#fff'; g.font = 'bold ' + Math.floor(r.w * 0.4) + 'px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText({ left: '◀', right: '▶', up: '▲', down: '▼' }[k], r.x + r.w / 2, r.y + r.h / 2 + 2);
+    }
+    g.restore();
+  }
+
+  function panel(title, sub, hint) {
+    g.fillStyle = 'rgba(10,6,16,0.55)'; g.fillRect(0, 0, W, H);
+    g.textAlign = 'center';
+    g.fillStyle = '#ffd23d'; g.font = 'bold ' + Math.max(28, Math.min(W, H) * 0.09) + 'px system-ui,sans-serif';
+    g.fillText(title, W / 2, H * 0.36);
+    g.fillStyle = '#f3efff'; g.font = Math.max(14, Math.min(W, H) * 0.035) + 'px system-ui,sans-serif';
+    wrap(sub, W / 2, H * 0.46, W * 0.8, Math.max(18, Math.min(W, H) * 0.04));
+    g.fillStyle = '#ffb38a'; g.font = 'bold ' + Math.max(14, Math.min(W, H) * 0.032) + 'px system-ui,sans-serif';
+    g.fillText(hint, W / 2, H * 0.68);
+  }
+  function wrap(text, x, y, max, lh) {
+    var words = text.split(' '), line = '', yy = y;
+    words.forEach(function (w) {
+      var t = line ? line + ' ' + w : w;
+      if (g.measureText(t).width > max) { g.fillText(line, x, yy); line = w; yy += lh; } else line = t;
+    });
+    if (line) g.fillText(line, x, yy);
+  }
+
+  function draw() {
+    g.save();
+    if (shake > 0) g.translate((Math.random() - 0.5) * 16 * shake, (Math.random() - 0.5) * 16 * shake);
+    sky();
+    tacos.forEach(function (t) { drawTaco(t.x, t.y, t.r, Math.sin(now * 4 + t.wob) * 0.3); });
+    veggies.forEach(function (v) { drawBroccoli(v.x, v.y, v.r, v.rot); });
+    bosses.forEach(drawSalad);
+    particles.forEach(function (p) { g.globalAlpha = 1 - p.t / p.life; g.fillStyle = p.color; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); g.globalAlpha = 1; });
+    if ((state === 'PLAYING' || state === 'OVER') && player) {
+      if (!(invuln > 0 && Math.floor(now * 16) % 2 === 0)) drawDragon(player.x, player.y, player.w, Math.sin(player.bob));
+    }
+    if (flash > 0) { g.fillStyle = 'rgba(255,80,80,' + (flash * 0.4) + ')'; g.fillRect(0, 0, W, H); }
+    g.restore();
+    if (state === 'PLAYING') { hud(); drawPads(); }
+    else if (state === 'TITLE') panel('TACO DRAGON', 'Fly around, gobble tacos, dodge the flying broccoli. It gets faster every 10 tacos. A giant salad shows up at 25.', 'Press Space or tap to start  ·  Arrows / WASD to fly');
+    else panel('GAME OVER', 'You collected ' + score + ' tacos.' + (best ? ' Best this session: ' + best + '.' : ''), 'Press Space or tap to play again');
+  }
+
+  var last = performance.now();
+  function loop(ts) {
+    var dt = Math.min(0.05, (ts - last) / 1000); last = ts;
+    step(dt); draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  function maybeStart(ev) {
+    if (state !== 'PLAYING') { if (ev && ev.preventDefault) ev.preventDefault(); start(); return true; }
+    return false;
+  }
+  addEventListener('keydown', function (e) {
+    keys[e.key] = true;
+    if (e.key === ' ' || e.key === 'Space' || e.key === 'Enter' || e.code === 'Space') {
+      e.preventDefault(); maybeStart(e);
+    }
+    if (/Arrow| |Space/.test(e.key) || e.code === 'Space') e.preventDefault();
+  });
+  addEventListener('keyup', function (e) { keys[e.key] = false; });
+  function pt(e, down) {
+    var r = canvas.getBoundingClientRect();
+    (e.changedTouches ? [].slice.call(e.changedTouches) : [e]).forEach(function (t) {
+      var id = t.identifier != null ? t.identifier : 'm';
+      var x = (t.clientX - r.left) * (W / r.width), y = (t.clientY - r.top) * (H / r.height);
+      if (down) {
+        if (maybeStart()) { pointers[id] = { kind: 'play' }; return; }
+        pointers[id] = { kind: hitPad(x, y) || 'play', x: x, y: y };
+      } else delete pointers[id];
+    });
+    e.preventDefault();
+  }
+  canvas.addEventListener('pointerdown', function (e) { canvas.setPointerCapture(e.pointerId); pt(e, true); });
+  canvas.addEventListener('pointerup', function (e) { pt(e, false); });
+  canvas.addEventListener('pointercancel', function (e) { pt(e, false); });
+  canvas.addEventListener('touchstart', function (e) { pt(e, true); }, { passive: false });
+  canvas.addEventListener('touchend', function (e) { pt(e, false); }, { passive: false });
+})();
+</script>
+</body>
+</html>

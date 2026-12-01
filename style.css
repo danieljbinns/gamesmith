@@ -96,3 +96,20 @@ body.auth-nudge .auth{animation:nudge 1s ease-in-out 3;outline:3px solid var(--a
 .demo-tag{display:inline-block;margin-left:8px;font-size:.7rem;padding:2px 8px;border-radius:99px;background:#ffd23d22;color:var(--acc2);border:1px solid #ffd23d66;vertical-align:middle}
 
 .welcome[hidden],.auth-prompt[hidden],.demo-banner[hidden]{display:none!important}
+
+/* jam, pro options, arcade, viewer CTA, tip */
+.jam{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0 0;padding:10px 14px;border-radius:14px;background:linear-gradient(90deg,#ff7a3d22,#8b5cff22);border:1px solid #ff7a3d55}
+.jam-kicker{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--acc2);font-weight:700}
+.jam b{flex:1;min-width:180px}
+.pro{margin-top:12px;border:1px dashed var(--line);border-radius:12px;padding:8px 12px}
+.pro summary{cursor:pointer;font-weight:700;color:var(--ink)}.pro summary .pill{margin-left:6px}
+.pro-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 16px;margin-top:6px}
+.pro-grid .check{align-items:flex-start;min-height:0;padding:6px 0}.pro-grid .check input{margin-top:3px;flex:none}
+.free-note{color:#c9ffe2}
+.arcade-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.arcade-head h2{margin:0}
+.arcade-card h2 small{color:var(--mute);font-weight:400;font-size:.8rem}
+.gitem .tag{align-self:flex-start;font-size:.7rem;padding:1px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.gitem p{margin:0;color:var(--mute);font-size:.84rem}
+.viewer-cta{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.foot #tip-link{color:var(--mute)}
+a.gitem{text-decoration:none;color:var(--ink)}a.gitem:hover{border-color:var(--acc)}
